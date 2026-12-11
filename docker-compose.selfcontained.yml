@@ -1,0 +1,172 @@
+# Nche, self-contained: the whole main stack PLUS its own Postgres 18.
+# Use this file ON ITS OWN as the compose file of the Coolify Docker Compose resource.
+# Coolify does not merge override files, so everything from docker-compose.yml is repeated here.
+#
+#   docker compose -f docker-compose.selfcontained.yml up -d --build
+#
+# Deleting this resource together with its volumes in Coolify also deletes Nche's database
+# (volume nche_pgdata). Your shared Postgres 18 is not used and not touched.
+#
+# Not included: the proxy-mode edge (apps/edge + Caddy). It belongs on a separate server;
+# see docker-compose.edge.yml and DEPLOY-EDGE.md.
+#
+# Database credentials come from POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB
+# (see .env.selfcontained.example). No host ports are published; Coolify's proxy reaches
+# the dashboard (8080) and the API (3100) over the internal network.
+
+# Shared database settings for every app container. Values in `environment` win over env_file.
+x-nche-db: &nche-db
+  DB_CONNECTION: pgsql
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_DATABASE: ${POSTGRES_DB:?set POSTGRES_DB}
+  DB_USERNAME: ${POSTGRES_USER:?set POSTGRES_USER}
+  DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+  # The API reads only DATABASE_URL. Built from the same variables, so host and credentials always match.
+  DATABASE_URL: postgres://${POSTGRES_USER:?set POSTGRES_USER}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB}
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - max_connections=40
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - effective_cache_size=128MB
+      - -c
+      - max_parallel_workers=2
+      - -c
+      - max_parallel_workers_per_gather=0
+    volumes:
+      # Postgres 18 stores data in /var/lib/postgresql/18/docker, so mount the parent folder.
+      - nche_pgdata:/var/lib/postgresql
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\" -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 8
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      <<: *nche-db
+      REDIS_URL: redis://redis:6379/0
+      API_HOST: 0.0.0.0
+      API_PORT: "3100"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    mem_limit: 192m
+    expose:
+      - "3100"
+
+  dashboard:
+    build:
+      context: ./apps/dashboard
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      <<: *nche-db
+      RUN_MIGRATIONS: "true"
+      REDIS_CLIENT: predis
+      REDIS_URL: redis://redis:6379/0
+      QUEUE_CONNECTION: redis
+      CACHE_STORE: redis
+      SESSION_DRIVER: redis
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    mem_limit: 256m
+    expose:
+      - "8080"
+
+  worker:
+    build:
+      context: ./apps/dashboard
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["php", "artisan", "queue:work", "redis", "--sleep=3", "--tries=3", "--max-time=3600", "--max-jobs=200"]
+    env_file: .env
+    environment:
+      <<: *nche-db
+      RUN_MIGRATIONS: "false"
+      REDIS_CLIENT: predis
+      REDIS_URL: redis://redis:6379/0
+      QUEUE_CONNECTION: redis
+      CACHE_STORE: redis
+      SESSION_DRIVER: redis
+    depends_on:
+      postgres:
+        condition: service_healthy
+      dashboard:
+        condition: service_healthy
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "php", "artisan", "nche:probe"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  scheduler:
+    build:
+      context: ./apps/dashboard
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["php", "artisan", "schedule:work"]
+    env_file: .env
+    environment:
+      <<: *nche-db
+      RUN_MIGRATIONS: "false"
+      REDIS_CLIENT: predis
+      REDIS_URL: redis://redis:6379/0
+      QUEUE_CONNECTION: redis
+      CACHE_STORE: redis
+      SESSION_DRIVER: redis
+    depends_on:
+      postgres:
+        condition: service_healthy
+      dashboard:
+        condition: service_healthy
+    mem_limit: 96m
+    healthcheck:
+      test: ["CMD", "php", "artisan", "nche:probe"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+volumes:
+  nche_pgdata:

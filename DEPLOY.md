@@ -167,3 +167,96 @@ The dump is useless for the encrypted secrets without `NCHE_MASTER_KEY`, and the
 3. Check the scheduler container is running `schedule:work`. It now also runs `nche:alerts` every minute (lock, duress, panic and face alerts) and `nche:hostnames-recheck` daily at 04:15.
 4. Optional: deploy the edge on its own VPS. See `DEPLOY-EDGE.md`.
 5. Sign in, open a site, and try the new tabs: the **Panic** button in the site header, **Access** (links, trusted devices), **Lock**, **Face gate**, **Decoy**, **Proxy**, **Alerts**. The **Audit** page lists every owner action.
+
+## 13. Self-contained deploy (own Postgres)
+
+Use this path if you want Nche to bring its **own** Postgres, so removing Nche also removes its database. `docker-compose.selfcontained.yml` is a complete, standalone compose file: it contains every service from `docker-compose.yml` (redis, api, dashboard, worker, scheduler) plus a `postgres:18-alpine` container. Coolify does not merge override files, so point the resource at this one file only.
+
+It does **not** use your shared Postgres 18, and nothing in it connects to or changes that server. Skip step 1 (creating the `nche` database and role there).
+
+The proxy-mode edge is not part of this file. It stays on its own server (`docker-compose.edge.yml`, `DEPLOY-EDGE.md`).
+
+### 13.1 Coolify steps
+
+1. Push this repository to GitHub, including `docker-compose.selfcontained.yml` and `.env.selfcontained.example`.
+2. In Coolify, create a project and a **Docker Compose** resource from the repository. Set the compose file (Docker Compose Location) to `/docker-compose.selfcontained.yml`.
+3. In the resource's environment, add every variable from `.env.selfcontained.example` and fill in the values. The database section is new:
+   - `POSTGRES_USER=nche`
+   - `POSTGRES_DB=nche`
+   - `POSTGRES_PASSWORD`: a long random password of **letters and digits only**, for example from `openssl rand -hex 24`. Symbols such as `@ : / ? # % $` break the `DATABASE_URL` the compose file builds from it.
+4. Leave `DATABASE_URL`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` unset. The compose file sets them for every container to host `postgres` with the `POSTGRES_*` values, and these settings override anything in `.env`. If you do add them, they are ignored.
+5. Keep a copy of `POSTGRES_PASSWORD`, `APP_KEY` and `NCHE_MASTER_KEY` in your password manager.
+6. Deploy. Postgres starts first; the API and dashboard wait until it is healthy. The dashboard runs the migrations and seeders once on start (`RUN_MIGRATIONS=true` on the dashboard only); the worker and scheduler wait for the dashboard.
+7. Domains, DNS, webhooks, admin and smoke test: same as steps 4 to 8 above. Dashboard `nche.collab.name.ng` on port **8080**, API `nche-api.collab.name.ng` on port **3100**. Leave postgres, redis, worker and scheduler without domains.
+8. Leave postgres without a public port. It publishes none and is reachable only on the resource's internal network.
+
+### 13.2 Environment variables
+
+Everything in section 3 applies, except the database. Instead of `DATABASE_URL` and `DB_*`, set:
+
+| Variable | What to put |
+|---|---|
+| `POSTGRES_USER` | `nche` (letters, digits, underscores) |
+| `POSTGRES_PASSWORD` | `openssl rand -hex 24`. Letters and digits only. Required. |
+| `POSTGRES_DB` | `nche` (letters, digits, underscores) |
+
+If any of the three is missing, `docker compose` stops with an error such as `set POSTGRES_PASSWORD` before anything starts.
+
+The user, password and database name are written into the database only when the volume is first created. Changing `POSTGRES_PASSWORD` later in Coolify does not change the password inside Postgres, and the apps would then fail to log in. To change it later, open the postgres container's terminal in Coolify and run:
+
+```bash
+psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER ROLE \"$POSTGRES_USER\" PASSWORD 'the-new-password';"
+```
+
+then set the same value in Coolify and redeploy.
+
+Mail: `MAIL_MAILER` defaults to `log`, which only writes emails to the log. Customers cannot verify their email until real SMTP is set. Add `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_SCHEME`, `MAIL_USERNAME` and `MAIL_PASSWORD` from your web host's mailbox (see the comments in `.env.selfcontained.example`).
+
+### 13.3 First admin
+
+After the dashboard is healthy, open the dashboard container's terminal in Coolify, or on the server run:
+
+```bash
+docker compose -f docker-compose.selfcontained.yml exec dashboard php artisan nche:admin --email=you@example.com --password='a-long-password' --name='Oluebube Ogbonnaya'
+```
+
+The command prints an authenticator secret once. Add it to an authenticator app before you close the terminal.
+
+### 13.4 Memory
+
+| Container | Cap |
+|---|---|
+| Postgres (own) | 256 MB, tuned with `shared_buffers=64MB`, `max_connections=40`, `work_mem=4MB`, `maintenance_work_mem=32MB`, `effective_cache_size=128MB` |
+| API | 192 MB |
+| Dashboard | 256 MB |
+| Queue worker | 128 MB |
+| Scheduler | 96 MB |
+| Redis | 128 MB, with `maxmemory 96mb` |
+
+That is about 1,056 MB of caps in total, against about 800 MB for the shared-Postgres setup. The caps are ceilings, not what is used all the time, but check free memory on the VPS after the first deploy (`free -m`).
+
+Redis keeps the same settings as before: no persistence, because it only holds cache, sessions, queues and counters. Data that must survive lives in Postgres.
+
+### 13.5 Backups
+
+The database lives in the Docker volume `nche_pgdata`. A dump from inside the postgres container:
+
+```bash
+docker compose -f docker-compose.selfcontained.yml exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner' > nche-$(date +%F).dump
+```
+
+Copy the dump off the VPS. Restore into an empty database with:
+
+```bash
+docker compose -f docker-compose.selfcontained.yml exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' < nche-YYYY-MM-DD.dump
+```
+
+Coolify scheduled backups: if your Coolify version offers scheduled backups for a database **inside** a Docker Compose resource, set one up on the `postgres` service and send it to S3-compatible storage. If it only offers backups for databases created as Coolify database resources, use a Coolify **Scheduled Task** on the postgres container that runs the `pg_dump` command above on a nightly schedule, or a cron job on the VPS.
+
+The dump is useless for the encrypted secrets without `NCHE_MASTER_KEY`, and the key is useless without the dump. Keep both, in different places. Restore onto a throwaway stack once before you rely on it.
+
+### 13.6 Deleting Nche
+
+Deleting the Nche resource in Coolify **and its volumes** removes the `nche_pgdata` volume and with it all Nche data, permanently. Take a dump first if you might need the data. Your shared Postgres 18 and your other apps are not affected.
+
+If you delete the resource but keep its volumes, the data stays on disk as an unused volume.

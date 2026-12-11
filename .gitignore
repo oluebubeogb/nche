@@ -3,6 +3,7 @@ dist/
 .env
 .env.*
 !.env.example
+!.env.selfcontained.example
 apps/dashboard/.env
 apps/dashboard/vendor/
 apps/dashboard/node_modules/
