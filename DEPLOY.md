@@ -9,6 +9,64 @@ Launch hosts, both one level under `collab.name.ng` so the existing wildcard cer
 
 Do not use a name like `api.nche.collab.name.ng`. That is two levels down and is usually outside the free wildcard certificate.
 
+## Before you deploy: required env checklist
+
+Checked against the code and config: `apps/dashboard/config/*.php`, `apps/dashboard/bootstrap/app.php`, `apps/dashboard/docker/entrypoint.sh`, `apps/api/src/server.ts`, `apps/api/src/crypto.ts`, `apps/api/src/face.ts`, and the compose files. Start from `.env.selfcontained.example` for `docker-compose.selfcontained.yml`, or `.env.example` for `docker-compose.yml`.
+
+### Required: the stack does not work without these
+
+| Variable | What it is | How to get it |
+|---|---|---|
+| `APP_KEY` | Laravel encryption key for sessions, cookies and signed links. If it is empty, pages fail with "No application encryption key has been specified". | `php -r 'echo "base64:".base64_encode(random_bytes(32)), "\n";'` (or `docker run --rm php:8.3-cli php -r '...'` if PHP is not installed). Keep it: changing it logs everyone out. |
+| `NCHE_MASTER_KEY` | 32-byte key that encrypts API secrets and authenticator secrets. The API refuses to start without it; the dashboard fails when it creates keys or admins. | `php -r 'echo base64_encode(random_bytes(32)), "\n";'` (64 hex characters also work). Store a second copy outside the server. If it is lost or changed, encrypted secrets cannot be read. |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Login for Nche's own Postgres (self-contained deploy only). Compose stops with `set POSTGRES_PASSWORD` if one is missing. | `POSTGRES_USER=nche`, `POSTGRES_DB=nche`, `POSTGRES_PASSWORD` from `openssl rand -hex 24`. Letters and digits only. The compose file builds `DATABASE_URL` and `DB_*` from these. |
+| `DATABASE_URL`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | Connection to the shared Postgres 18. **Only for `docker-compose.yml`.** The API exits with "DATABASE_URL and REDIS_URL are required" if `DATABASE_URL` is missing. | From the `nche` database and `nche_app` role in step 1. Not needed with `docker-compose.selfcontained.yml`, which overrides them. |
+| `APP_URL`, `NCHE_DASHBOARD_URL` | Public dashboard address. Used for payment redirects and links. | `https://nche.collab.name.ng` |
+| `NCHE_API_BASE_URL` | Public API address shown to customers in install snippets. | `https://nche-api.collab.name.ng` |
+
+### Required before customers can sign up or pay
+
+The containers start without these, but the product is not usable for customers.
+
+| Variable | Why | How to get it |
+|---|---|---|
+| `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_SCHEME`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` | New accounts must verify their email, and password resets are emailed. With the default `MAIL_MAILER=log`, nothing is delivered. Also, with `LOG_LEVEL=info` the log mailer writes nothing at all, because it logs at debug level. | Your web host's mailbox. Port 465 with `MAIL_SCHEME=smtps`, or port 587 with `MAIL_SCHEME=smtp`. `MAIL_FROM_ADDRESS` should be that mailbox. An empty `MAIL_FROM_ADDRESS` falls back to `hello@example.com`, which most hosts reject. |
+| `PAYMENT_PROVIDER=paystack`: `PAYSTACK_SECRET_KEY` | Starts and verifies checkouts. Without it checkout fails with "Paystack is not configured". | Paystack dashboard, API keys. |
+| `PAYMENT_PROVIDER=paystack`: `PAYSTACK_WEBHOOK_SECRET` | Needed only if Paystack sends the newer `Paystack-Signature` header. Older `x-paystack-signature` webhooks are checked with `PAYSTACK_SECRET_KEY`. | Paystack dashboard, if shown. |
+| `PAYMENT_PROVIDER=monnify`: `MONNIFY_API_KEY`, `MONNIFY_SECRET_KEY`, `MONNIFY_CONTRACT_CODE`, `MONNIFY_BASE_URL` | Starts checkouts and checks webhook signatures. Without the key or secret, checkout fails with "Monnify is not configured". `MONNIFY_BASE_URL` has no default. | Monnify dashboard. Base URL is their live or sandbox URL. |
+
+Both webhook routes stay live, so you can fill in the other provider's keys too. Webhooks for a provider with no keys return 503.
+
+### Required only when a feature is on
+
+| Variable | Needed when | How to get it |
+|---|---|---|
+| `EDGE_SHARED_SECRET` | Proxy mode (a separate edge server). If it is blank or shorter than 24 characters, the API rejects every edge call and proxy mode stays off. | `openssl rand -hex 32`. Same value on the edge server. |
+| `NCHE_EDGE_CNAME_TARGET` | Proxy mode. Shown to clients as the CNAME target. | `nche-edge.collab.name.ng` |
+| `DEEPFACE_API_KEY` | Face gate (Elite) with `FACE_PROVIDER=deepface_dev`. If blank, the face gate is unavailable and fails closed. | deepface.dev account. |
+| `FACE_SELF_HOSTED_URL` | Face gate with `FACE_PROVIDER=self_hosted`. | Your DeepFace server URL. |
+| `WHATSAPP_PROVIDER=meta_cloud`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | WhatsApp alerts. If blank, WhatsApp alerts are skipped and logged; email alerts still go out. | Meta Business, WhatsApp Cloud API. |
+
+### Check these settings before going live
+
+| Variable | Example value | What to check |
+|---|---|---|
+| `APP_ENV` | `production` | Keep `production`. |
+| `APP_DEBUG` | `false` | Keep `false`. `true` shows stack traces and config details to visitors. |
+| `TRUSTED_PROXIES` | blank | Set `*` when the dashboard is reached only through Coolify's Traefik (no published ports, which is the case here). If it is blank, Laravel sees Traefik's address instead of the visitor's, so the login and sign-up rate limits (`throttle` per IP) are shared by all visitors, and audit-log IPs are wrong. |
+| `SESSION_SECURE_COOKIE` | not set | Set `true` so the session cookie is only sent over HTTPS. When it is not set, the cookie has no `Secure` flag unless Laravel sees the request as HTTPS. |
+| `SESSION_DOMAIN` | `null` | Leave it. The text `null` is read as no value. |
+| `NCHE_DEMO` | `false` | Keep `false`. `true` turns on the `/demo/block` page. |
+| `HASH_DRIVER` | `argon2id` | Keep `argon2id`. Laravel's own default is `bcrypt`. |
+| `LOG_LEVEL` | `info` | Keep `info` or `warning`. `debug` writes more detail to the logs. |
+| `MAIL_FROM_NAME` | `"${APP_NAME}"` | Fine as is. |
+
+### Optional, with safe defaults
+
+`APP_NAME`, `APP_TIMEZONE` (Africa/Lagos), `APP_LOCALE`, `LOG_CHANNEL`, `NCHE_KEY_ID` (`k1`), `UI_PREFIX` (`_s`), `SESSION_DRIVER`, `QUEUE_CONNECTION`, `CACHE_STORE` and `REDIS_*` (set by compose to the `redis` service), `BILLING_GRACE_DAYS` (5), `PLAN_*` prices and allowances, `PLAN_HARD_CEILING_MULTIPLIER` (5), `PLAN_ELITE_CHECKOUT` (`true`), `BOT_RANGE_SOURCES` (empty skips the nightly fetch), `FACE_PROVIDER`, `FACE_MODEL`, `FACE_DETECTOR`, `FACE_MATCH_THRESHOLD`, `FACE_MONTHLY_CAP`, `FACE_DAILY_SITE_CAP`, `FACE_CONSENT_VERSION`, `ALERT_MIN_INTERVAL_S` (600), `PAYSTACK_PUBLIC_KEY` (read into config but not used by the code).
+
+`TRUSTED_PROXY_RANGES`, mentioned later in this file, is not read anywhere in the current code.
+
 ## 1. Create the database
 
 On the existing Postgres 18, as a superuser, not as the role used by your other apps:
@@ -45,7 +103,10 @@ Copy `.env.example` into the Coolify environment for the compose resource. Set e
 | `PAYMENT_PROVIDER` | `paystack` or `monnify` |
 | `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_WEBHOOK_SECRET` | from the Paystack dashboard |
 | `MONNIFY_API_KEY`, `MONNIFY_SECRET_KEY`, `MONNIFY_CONTRACT_CODE`, `MONNIFY_BASE_URL` | from Monnify. Use their live or sandbox base URL. |
-| `MAIL_FROM_ADDRESS` | an address you actually receive |
+| `MAIL_MAILER` | `smtp` to send real email (`log` only writes to the log) |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_SCHEME` | your web host's SMTP server. `MAIL_SCHEME=smtps` for port 465, `smtp` for port 587 |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | the mailbox login |
+| `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | the mailbox address, and `Nche` or `"${APP_NAME}"` |
 | `HASH_DRIVER` | `argon2id` |
 | `TRUSTED_PROXIES` | `*` only if Traefik is the only way into the container |
 | `EDGE_SHARED_SECRET` | `openssl rand -hex 32`. Same value on the edge VPS. Leave blank until you run the edge; proxy mode stays off. |
@@ -210,7 +271,7 @@ psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER ROLE \"$POSTGRES_USER\" PAS
 
 then set the same value in Coolify and redeploy.
 
-Mail: `MAIL_MAILER` defaults to `log`, which only writes emails to the log. Customers cannot verify their email until real SMTP is set. Add `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_SCHEME`, `MAIL_USERNAME` and `MAIL_PASSWORD` from your web host's mailbox (see the comments in `.env.selfcontained.example`).
+Mail: `.env.selfcontained.example` already lists every `MAIL_*` line. `MAIL_MAILER` starts as `log`, which delivers nothing, and new accounts must verify their email. To send real email, set `MAIL_MAILER=smtp` and fill in `MAIL_HOST`, `MAIL_PORT`, `MAIL_SCHEME`, `MAIL_USERNAME`, `MAIL_PASSWORD` and `MAIL_FROM_ADDRESS` from your web host's mailbox. See the checklist at the top.
 
 ### 13.3 First admin
 

@@ -2,13 +2,14 @@
 
 Nche is a white-label website firewall. Client sites install a small SDK. Stateless rules run on the client server. Rate limits and login protection call a decision API. Block and throttle pages are rendered inside the client's own layout.
 
-This repository is the Phase 1 MVP: middleware SDKs, the decision API, the dashboard, and Paystack plus Monnify billing. It is meant to run on one VPS with Coolify.
+This repository covers Phases 1 to 3: middleware SDKs, the decision API, the dashboard, and Paystack plus Monnify billing (Phase 1); the captcha, decoy pages, lock gate, duress code, access links, panic switch, alerts and audit log (Phase 2); and proxy mode plus the face gate (Phase 3). The main stack runs on one VPS with Coolify. The proxy-mode edge runs on a separate small server. See `CHANGES-PHASE-2-3.md`.
 
 ## Layout
 
 ```text
 apps/api            Fastify decision API
 apps/dashboard      Laravel 12 + Inertia/Vue control plane
+apps/edge           Proxy-mode reverse proxy (separate server, with Caddy)
 packages/engine     Shared rule evaluation
 packages/ui         Block and throttle HTML that inherits the host page
 packages/sdk-node   Express middleware
@@ -18,7 +19,7 @@ packages/snippet    Plain browser script (not a security boundary)
 examples/           Copy-paste integrations
 ```
 
-Postgres is not part of the production compose file. Point `DATABASE_URL` at the existing Postgres 18. `docker-compose.dev.yml` adds a local Postgres for a full stack smoke test.
+`docker-compose.yml` is the production file that uses the existing Postgres 18 through `DATABASE_URL`. `docker-compose.selfcontained.yml` is a standalone production file that brings Nche's own Postgres, so deleting the Coolify resource also removes its database. `docker-compose.dev.yml` is a local-only override that adds a throwaway Postgres for a full stack smoke test.
 
 ## Defaults chosen where the plan left a choice
 

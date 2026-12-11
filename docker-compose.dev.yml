@@ -1,16 +1,28 @@
+# LOCAL DEVELOPMENT ONLY. This is an override for docker-compose.yml, not for the VPS.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# It adds a throwaway Postgres for local testing and publishes ports on 127.0.0.1 only.
+# On the VPS use docker-compose.yml (shared Postgres 18) or docker-compose.selfcontained.yml
+# (Nche's own Postgres). Do not deploy this file with Coolify.
+#
+# Local database credentials default to nche / nche_local_dev / nche. To change them,
+# set POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB in your shell or in .env.
+# Use letters and digits only in POSTGRES_PASSWORD; symbols break the DATABASE_URL.
 services:
   postgres:
     image: postgres:18-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: nche
-      POSTGRES_PASSWORD: nche
-      POSTGRES_DB: nche
+      POSTGRES_USER: ${POSTGRES_USER:-nche}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nche_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-nche}
+    volumes:
+      # Postgres 18 stores data in /var/lib/postgresql/18/docker, so mount the parent folder.
+      - nche_dev_pgdata:/var/lib/postgresql
     mem_limit: 256m
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U nche -d nche"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\" -h 127.0.0.1"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -22,9 +34,9 @@ services:
       redis:
         condition: service_healthy
     ports:
-      - "3100:3100"
+      - "127.0.0.1:3100:3100"
     environment:
-      DATABASE_URL: postgres://nche:nche@postgres:5432/nche
+      DATABASE_URL: postgres://${POSTGRES_USER:-nche}:${POSTGRES_PASSWORD:-nche_local_dev}@postgres:5432/${POSTGRES_DB:-nche}
       REDIS_URL: redis://redis:6379/0
 
   dashboard:
@@ -34,16 +46,16 @@ services:
       redis:
         condition: service_healthy
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       RUN_MIGRATIONS: "true"
       DB_CONNECTION: pgsql
-      DATABASE_URL: postgres://nche:nche@postgres:5432/nche
+      DATABASE_URL: postgres://${POSTGRES_USER:-nche}:${POSTGRES_PASSWORD:-nche_local_dev}@postgres:5432/${POSTGRES_DB:-nche}
       DB_HOST: postgres
       DB_PORT: "5432"
-      DB_DATABASE: nche
-      DB_USERNAME: nche
-      DB_PASSWORD: nche
+      DB_DATABASE: ${POSTGRES_DB:-nche}
+      DB_USERNAME: ${POSTGRES_USER:-nche}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-nche_local_dev}
       REDIS_CLIENT: predis
       REDIS_URL: redis://redis:6379/0
       QUEUE_CONNECTION: redis
@@ -54,12 +66,12 @@ services:
     environment:
       RUN_MIGRATIONS: "false"
       DB_CONNECTION: pgsql
-      DATABASE_URL: postgres://nche:nche@postgres:5432/nche
+      DATABASE_URL: postgres://${POSTGRES_USER:-nche}:${POSTGRES_PASSWORD:-nche_local_dev}@postgres:5432/${POSTGRES_DB:-nche}
       DB_HOST: postgres
       DB_PORT: "5432"
-      DB_DATABASE: nche
-      DB_USERNAME: nche
-      DB_PASSWORD: nche
+      DB_DATABASE: ${POSTGRES_DB:-nche}
+      DB_USERNAME: ${POSTGRES_USER:-nche}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-nche_local_dev}
       REDIS_CLIENT: predis
       REDIS_URL: redis://redis:6379/0
       QUEUE_CONNECTION: redis
@@ -69,13 +81,16 @@ services:
     environment:
       RUN_MIGRATIONS: "false"
       DB_CONNECTION: pgsql
-      DATABASE_URL: postgres://nche:nche@postgres:5432/nche
+      DATABASE_URL: postgres://${POSTGRES_USER:-nche}:${POSTGRES_PASSWORD:-nche_local_dev}@postgres:5432/${POSTGRES_DB:-nche}
       DB_HOST: postgres
       DB_PORT: "5432"
-      DB_DATABASE: nche
-      DB_USERNAME: nche
-      DB_PASSWORD: nche
+      DB_DATABASE: ${POSTGRES_DB:-nche}
+      DB_USERNAME: ${POSTGRES_USER:-nche}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-nche_local_dev}
       REDIS_CLIENT: predis
       REDIS_URL: redis://redis:6379/0
       QUEUE_CONNECTION: redis
       CACHE_STORE: redis
+
+volumes:
+  nche_dev_pgdata:

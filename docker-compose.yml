@@ -15,7 +15,9 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       REDIS_URL: redis://redis:6379/0
       API_HOST: 0.0.0.0
@@ -32,7 +34,9 @@ services:
       context: ./apps/dashboard
       dockerfile: Dockerfile
     restart: unless-stopped
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       RUN_MIGRATIONS: "true"
       DB_CONNECTION: pgsql
@@ -54,7 +58,9 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     command: ["php", "artisan", "queue:work", "redis", "--sleep=3", "--tries=3", "--max-time=3600", "--max-jobs=200"]
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       RUN_MIGRATIONS: "false"
       DB_CONNECTION: pgsql
@@ -79,7 +85,9 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     command: ["php", "artisan", "schedule:work"]
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       RUN_MIGRATIONS: "false"
       DB_CONNECTION: pgsql

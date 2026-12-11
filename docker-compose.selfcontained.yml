@@ -76,7 +76,9 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       <<: *nche-db
       REDIS_URL: redis://redis:6379/0
@@ -96,7 +98,9 @@ services:
       context: ./apps/dashboard
       dockerfile: Dockerfile
     restart: unless-stopped
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       <<: *nche-db
       RUN_MIGRATIONS: "true"
@@ -120,7 +124,9 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     command: ["php", "artisan", "queue:work", "redis", "--sleep=3", "--tries=3", "--max-time=3600", "--max-jobs=200"]
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       <<: *nche-db
       RUN_MIGRATIONS: "false"
@@ -147,7 +153,9 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     command: ["php", "artisan", "schedule:work"]
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       <<: *nche-db
       RUN_MIGRATIONS: "false"
