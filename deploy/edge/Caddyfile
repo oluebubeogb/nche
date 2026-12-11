@@ -1,0 +1,42 @@
+# Edge for proxy mode. Runs on its own small server (see DEPLOY-EDGE.md).
+# Certificates are issued on demand, only for hostnames the API says are verified.
+{
+	email {$ACME_EMAIL}
+	on_demand_tls {
+		ask http://edge:8089/tls-ask
+	}
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+# Health check for the edge host itself (plain HTTP, no certificate needed).
+:80 {
+	@health path /healthz
+	respond @health "ok" 200
+	redir https://{host}{uri} permanent
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	reverse_proxy edge:8088 {
+		header_up X-Forwarded-For {remote_host}
+		header_up -X-Edge-Key
+		header_up -X-Edge-Host
+		transport http {
+			read_timeout 60s
+			write_timeout 60s
+		}
+	}
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+	}
+	log {
+		output stdout
+		format json
+	}
+}

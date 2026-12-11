@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+>
+    <testsuites>
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="Feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>app</directory>
+        </include>
+    </source>
+    <php>
+        <env name="APP_ENV" value="testing"/>
+        <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <env name="BCRYPT_ROUNDS" value="4"/>
+        <env name="BROADCAST_CONNECTION" value="null"/>
+        <env name="CACHE_STORE" value="array"/>
+        <env name="DB_CONNECTION" value="sqlite"/>
+        <env name="DB_DATABASE" value=":memory:"/>
+        <env name="DB_URL" value=""/>
+        <env name="MAIL_MAILER" value="array"/>
+        <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="SESSION_DRIVER" value="array"/>
+        <env name="PULSE_ENABLED" value="false"/>
+        <env name="TELESCOPE_ENABLED" value="false"/>
+        <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="APP_KEY" value="base64:AaZH7N0E5f3KXJsNnk7cmKr3xV3dO1zc+/mi/OuJtTs="/>
+        <env name="HASH_DRIVER" value="argon2id"/>
+        <env name="ARGON_MEMORY" value="8192"/>
+        <env name="ARGON_TIME" value="1"/>
+        <env name="ARGON_THREADS" value="1"/>
+        <env name="NCHE_MASTER_KEY" value="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="/>
+        <env name="NCHE_KEY_ID" value="k1"/>
+        <env name="PAYMENT_PROVIDER" value="paystack"/>
+        <env name="PAYSTACK_SECRET_KEY" value="sk_test_example"/>
+        <env name="PAYSTACK_PUBLIC_KEY" value="pk_test_example"/>
+        <env name="PAYSTACK_WEBHOOK_SECRET" value="whsec_test_vector"/>
+        <env name="MONNIFY_API_KEY" value="MK_TEST"/>
+        <env name="MONNIFY_SECRET_KEY" value="monnify_test_secret"/>
+        <env name="MONNIFY_CONTRACT_CODE" value="1234567890"/>
+        <env name="MONNIFY_BASE_URL" value="https://sandbox.example.test"/>
+        <env name="NCHE_API_BASE_URL" value="http://api.test"/>
+        <env name="NCHE_DASHBOARD_URL" value="http://localhost"/>
+        <env name="NCHE_DEMO" value="true"/>
+        <env name="BILLING_GRACE_DAYS" value="5"/>
+    </php>
+</phpunit>

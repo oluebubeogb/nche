@@ -1,0 +1,9 @@
+{
+  "name": "@nche/example-express",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@nche/sdk-node": "0.1.0",
+    "express": "^5.1.0"
+  }
+}

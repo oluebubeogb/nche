@@ -1,0 +1,41 @@
+# Proxy-mode edge. Deploy on a SEPARATE small server from the main stack.
+#   docker compose -f docker-compose.edge.yml --env-file .env.edge up -d --build
+# Needs: NCHE_API_INTERNAL_URL (the API's public https URL), EDGE_SHARED_SECRET (same value as the API), ACME_EMAIL.
+services:
+  edge:
+    build:
+      context: .
+      dockerfile: apps/edge/Dockerfile
+    restart: unless-stopped
+    environment:
+      NCHE_API_INTERNAL_URL: ${NCHE_API_INTERNAL_URL:?set NCHE_API_INTERNAL_URL}
+      EDGE_SHARED_SECRET: ${EDGE_SHARED_SECRET:?set EDGE_SHARED_SECRET}
+      EDGE_PORT: "8088"
+      EDGE_INTERNAL_PORT: "8089"
+    expose:
+      - "8088"
+      - "8089"
+    mem_limit: 160m
+    cpus: 0.75
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - edge
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/edge/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 128m
+    cpus: 0.5
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,99 @@
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 8
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      API_HOST: 0.0.0.0
+      API_PORT: "3100"
+    depends_on:
+      redis:
+        condition: service_healthy
+    mem_limit: 192m
+    expose:
+      - "3100"
+
+  dashboard:
+    build:
+      context: ./apps/dashboard
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      RUN_MIGRATIONS: "true"
+      DB_CONNECTION: pgsql
+      REDIS_CLIENT: predis
+      REDIS_URL: redis://redis:6379/0
+      QUEUE_CONNECTION: redis
+      CACHE_STORE: redis
+      SESSION_DRIVER: redis
+    depends_on:
+      redis:
+        condition: service_healthy
+    mem_limit: 256m
+    expose:
+      - "8080"
+
+  worker:
+    build:
+      context: ./apps/dashboard
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["php", "artisan", "queue:work", "redis", "--sleep=3", "--tries=3", "--max-time=3600", "--max-jobs=200"]
+    env_file: .env
+    environment:
+      RUN_MIGRATIONS: "false"
+      DB_CONNECTION: pgsql
+      REDIS_CLIENT: predis
+      REDIS_URL: redis://redis:6379/0
+      QUEUE_CONNECTION: redis
+      CACHE_STORE: redis
+      SESSION_DRIVER: redis
+    depends_on:
+      dashboard:
+        condition: service_healthy
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "php", "artisan", "nche:probe"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  scheduler:
+    build:
+      context: ./apps/dashboard
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["php", "artisan", "schedule:work"]
+    env_file: .env
+    environment:
+      RUN_MIGRATIONS: "false"
+      DB_CONNECTION: pgsql
+      REDIS_CLIENT: predis
+      REDIS_URL: redis://redis:6379/0
+      QUEUE_CONNECTION: redis
+      CACHE_STORE: redis
+      SESSION_DRIVER: redis
+    depends_on:
+      dashboard:
+        condition: service_healthy
+    mem_limit: 96m
+    healthcheck:
+      test: ["CMD", "php", "artisan", "nche:probe"]
+      interval: 30s
+      timeout: 10s
+      retries: 5

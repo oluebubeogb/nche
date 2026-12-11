@@ -1,0 +1,28 @@
+{
+  "name": "nche",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/api",
+    "apps/edge",
+    "packages/engine",
+    "packages/ui",
+    "packages/sdk-node",
+    "packages/sdk-next",
+    "packages/snippet",
+    "examples/express"
+  ],
+  "scripts": {
+    "test": "node --test packages/engine/test/*.test.ts packages/ui/test/*.test.ts packages/sdk-node/test/*.test.ts packages/sdk-next/test/*.test.ts apps/api/test/*.test.ts apps/edge/test/*.test.ts",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "test:hosts": "node --experimental-strip-types scripts/check-sources.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

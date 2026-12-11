@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "esModuleInterop": true
+  },
+  "include": [
+    "packages/engine/src/**/*.ts",
+    "packages/ui/src/**/*.ts",
+    "packages/sdk-node/src/**/*.ts",
+    "packages/sdk-next/src/**/*.ts",
+    "apps/api/src/**/*.ts",
+    "apps/edge/src/**/*.ts",
+    "apps/edge/test/**/*.ts",
+    "examples/express/src/**/*.ts",
+    "scripts/**/*.ts"
+  ]
+}

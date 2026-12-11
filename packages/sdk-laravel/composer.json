@@ -1,0 +1,21 @@
+{
+  "name": "nche/sdk-laravel",
+  "description": "Server middleware that evaluates cached rules locally and calls the decision API for shared state.",
+  "type": "library",
+  "license": "MIT",
+  "require": {
+    "php": "^8.2"
+  },
+  "autoload": {
+    "psr-4": {
+      "Nche\\Guard\\": "src/"
+    }
+  },
+  "extra": {
+    "laravel": {
+      "providers": [
+        "Nche\\Guard\\GuardServiceProvider"
+      ]
+    }
+  }
+}

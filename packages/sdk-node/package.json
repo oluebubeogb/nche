@@ -1,0 +1,13 @@
+{
+  "name": "@nche/sdk-node",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@nche/engine": "0.1.0",
+    "@nche/ui": "0.1.0"
+  }
+}

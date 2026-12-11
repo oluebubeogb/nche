@@ -1,0 +1,15 @@
+{
+  "name": "@nche/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/server.ts"
+  },
+  "dependencies": {
+    "@nche/engine": "0.1.0",
+    "fastify": "^5.3.3",
+    "ioredis": "^5.6.1",
+    "pg": "^8.16.0"
+  }
+}

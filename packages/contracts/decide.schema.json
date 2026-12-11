@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "decide.request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ip", "method", "path"],
+  "properties": {
+    "ip": { "type": "string" },
+    "method": { "type": "string" },
+    "path": { "type": "string" },
+    "headers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "user-agent": { "type": "string" },
+        "accept-language": { "type": "string" },
+        "referer": { "type": "string" }
+      }
+    },
+    "device_token": { "type": "string" },
+    "country": { "type": "string", "minLength": 2, "maxLength": 2 },
+    "login_identifier_hash": { "type": "string" }
+  }
+}
