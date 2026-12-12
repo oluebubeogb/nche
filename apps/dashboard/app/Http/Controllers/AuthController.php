@@ -7,6 +7,8 @@ use App\Models\AlertChannel;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Support\Crypto;
+use App\Support\QrSvg;
+use App\Support\RecoveryCodes;
 use App\Support\Totp;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\Request;
@@ -112,35 +114,74 @@ class AuthController extends Controller
 
     public function twoFactorSetup(Request $request)
     {
+        $user = $request->user();
+        if ($user->totp_confirmed_at && $user->totp_secret_enc) {
+            return redirect('/app');
+        }
         $secret = $request->session()->get('totp_pending');
         if (! is_string($secret)) {
             $secret = Totp::secret();
             $request->session()->put('totp_pending', $secret);
         }
+        $uri = Totp::provisioningUri($secret, $user->email, (string) config('app.name'));
 
+        // The QR is an SVG rendered here. The otpauth URI itself is not sent as text.
         return Inertia::render('Auth/TwoFactor', [
+            'qr' => QrSvg::render($uri, 240),
             'secret' => $secret,
-            'uri' => Totp::provisioningUri($secret, $request->user()->email, (string) config('app.name')),
+            'secretGrouped' => QrSvg::group($secret),
+            'account' => $user->email,
+            'issuer' => (string) config('app.name'),
         ]);
     }
 
     public function twoFactorConfirm(Request $request)
     {
-        $data = $request->validate(['code' => ['required', 'string']]);
+        $data = $request->validate(
+            ['code' => ['required', 'string', 'max:20']],
+            ['code.required' => 'Enter the 6-digit code from your authenticator app.'],
+        );
         $secret = (string) $request->session()->get('totp_pending');
         if ($secret === '' || ! Totp::verify($secret, $data['code'])) {
-            return back()->withErrors(['code' => 'That code was not accepted.']);
+            return back()->withErrors(['code' => 'That code didn\'t match. Codes change every 30 seconds, so enter the newest one and check your phone\'s clock is set automatically.']);
         }
-        $codes = collect(range(1, 8))->map(fn () => Str::lower(Str::random(10)))->all();
+        $codes = RecoveryCodes::generate();
         $request->user()->update([
             'totp_secret_enc' => Crypto::encrypt($secret, 'totp'),
             'totp_confirmed_at' => now(),
-            'recovery_codes' => array_map(fn ($code) => hash('sha256', $code), $codes),
+            'recovery_codes' => RecoveryCodes::hash($codes),
         ]);
         $request->session()->forget('totp_pending');
         $request->session()->put('two_factor_passed', true);
+        $request->session()->put('recovery_codes_plain', $codes);
+        $request->session()->put('recovery_codes_reason', 'setup');
 
-        return redirect('/app')->with('success', 'Two-factor authentication is on. Save these recovery codes: '.implode(' ', $codes));
+        return redirect()->route('two-factor.recovery');
+    }
+
+    /** Recovery codes are shown once, right after setup or regeneration. */
+    public function recoveryCodes(Request $request)
+    {
+        $codes = $request->session()->get('recovery_codes_plain');
+        if (! is_array($codes) || $codes === []) {
+            return redirect('/app');
+        }
+
+        return Inertia::render('Auth/RecoveryCodes', [
+            'codes' => array_values($codes),
+            'reason' => (string) $request->session()->get('recovery_codes_reason', 'setup'),
+            'account' => $request->user()->email,
+        ]);
+    }
+
+    public function recoveryCodesSaved(Request $request)
+    {
+        if (! $request->boolean('saved')) {
+            return back()->withErrors(['saved' => 'Tick the box to confirm you saved the codes.']);
+        }
+        $request->session()->forget(['recovery_codes_plain', 'recovery_codes_reason']);
+
+        return redirect('/app')->with('success', 'Two-factor authentication is set up.');
     }
 
     public function challengeForm(Request $request)
@@ -154,16 +195,25 @@ class AuthController extends Controller
 
     public function challenge(Request $request)
     {
-        $data = $request->validate(['code' => ['required', 'string']]);
+        $data = $request->validate(
+            ['code' => ['required', 'string', 'max:40']],
+            ['code.required' => 'Enter the 6-digit code from your authenticator app, or a recovery code.'],
+        );
         $userId = $request->session()->get('pending_user_id', $request->user()?->id);
         $user = User::query()->findOrFail($userId);
+        if (! $user->totp_secret_enc || ! $user->totp_confirmed_at) {
+            // 2FA was reset. Sign in again so the setup page can run.
+            $request->session()->forget('pending_user_id');
+
+            return redirect()->route('login')->with('success', 'Two-factor authentication was reset. Sign in to set it up again.');
+        }
         $secret = Crypto::decrypt((string) $user->totp_secret_enc, 'totp');
         $ok = Totp::verify($secret, $data['code']);
         if (! $ok) {
             $hashes = $user->recovery_codes ?? [];
             $index = array_search(hash('sha256', strtolower(trim($data['code']))), $hashes, true);
             if ($index === false) {
-                return back()->withErrors(['code' => 'That code was not accepted.']);
+                return back()->withErrors(['code' => 'That code didn\'t match. Enter the newest 6-digit code from your authenticator app, or use one of your recovery codes.']);
             }
             unset($hashes[$index]);
             $user->update(['recovery_codes' => array_values($hashes)]);

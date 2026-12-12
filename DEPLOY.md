@@ -168,7 +168,9 @@ After the dashboard is healthy:
 docker compose exec dashboard php artisan nche:admin --email=you@example.com --password='a-long-password' --name='Oluebube Ogbonnaya'
 ```
 
-The command prints an authenticator secret once. Add it to an authenticator app before you close the terminal. Sign in at the dashboard host, then enter the current 6-digit code.
+By default the command prints no secret. Sign in at the dashboard host with the email and password: the QR setup page opens. Scan the QR code with an authenticator app (or open "Can't scan? Enter this key manually"), enter the 6-digit code, then save the 8 recovery codes from the next screen (Copy all or Download .txt) and tick "I've saved these recovery codes" to continue.
+
+To set up the authenticator in the terminal instead, add `--with-totp`. It prints a QR code you can scan from the terminal, the key in groups of 4 as a fallback, and 8 recovery codes once, with a "Save these now" warning. Use a terminal with a dark-on-light or colour display wide enough for the QR (about 50 columns). See section 14 for the 2FA commands.
 
 ## 8. Smoke test
 
@@ -281,7 +283,7 @@ After the dashboard is healthy, open the dashboard container's terminal in Cooli
 docker compose -f docker-compose.selfcontained.yml exec dashboard php artisan nche:admin --email=you@example.com --password='a-long-password' --name='Oluebube Ogbonnaya'
 ```
 
-The command prints an authenticator secret once. Add it to an authenticator app before you close the terminal.
+By default it prints no secret: sign in on the dashboard and the QR setup page opens, followed by the recovery codes screen. `--with-totp` sets up the authenticator in the terminal instead and prints a QR code, the grouped key and 8 recovery codes. See section 14.
 
 ### 13.4 Memory
 
@@ -321,3 +323,32 @@ The dump is useless for the encrypted secrets without `NCHE_MASTER_KEY`, and the
 Deleting the Nche resource in Coolify **and its volumes** removes the `nche_pgdata` volume and with it all Nche data, permanently. Take a dump first if you might need the data. Your shared Postgres 18 and your other apps are not affected.
 
 If you delete the resource but keep its volumes, the data stays on disk as an unused volume.
+
+## 14. Two-factor authentication commands
+
+Use `docker compose -f docker-compose.selfcontained.yml exec dashboard ...` for the self-contained deploy, or `docker compose exec dashboard ...` with `docker-compose.yml`. In Coolify you can also open the dashboard container's terminal and run the `php artisan` part.
+
+### Set up 2FA with a QR code
+
+- Web (default): sign in with email and password. Owners and admins without 2FA are sent to `/two-factor/setup`, which shows a QR code generated on the server (no third-party QR service), a "Can't scan? Enter this key manually" option with the key in groups of 4 and a copy button, and a 6-digit code input. After confirming, the recovery codes screen shows 8 one-time codes with Copy all, Download .txt, and an "I've saved these recovery codes" checkbox.
+- Terminal: `php artisan nche:admin --email=you@example.com --password='a-long-password' --with-totp` prints a scannable terminal QR code, the grouped key and 8 recovery codes.
+
+### Redo 2FA (for example after losing the authenticator entry)
+
+```bash
+docker compose -f docker-compose.selfcontained.yml exec dashboard php artisan nche:2fa-reset --email=you@example.com
+```
+
+It asks for confirmation; add `--force` to skip the prompt. It clears the authenticator secret, the confirmation and all recovery codes. Sign out if you are signed in, then sign in with your password: the QR setup page opens, then the new recovery codes screen. Delete the old entry in the authenticator app.
+
+If you are signed in when the reset runs, the next dashboard page sends you to the QR setup page directly.
+
+### New recovery codes
+
+```bash
+docker compose -f docker-compose.selfcontained.yml exec dashboard php artisan nche:recovery-codes --email=you@example.com
+```
+
+Prints 8 new one-time recovery codes once, with a "Save these now" warning. All old recovery codes stop working. It asks for confirmation unless `--force` is given. It only works when 2FA is already set up.
+
+In the dashboard, **Security** (left menu) shows how many recovery codes are left. **Regenerate recovery codes** asks for the current 6-digit code, then shows the new codes on the recovery codes screen.

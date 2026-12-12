@@ -13,6 +13,7 @@ const links = [
     { href: '/app/audit', label: 'Audit log', icon: 'FileText' },
     { href: '/app/billing', label: 'Billing', icon: 'CreditCard' },
     { href: '/app/team', label: 'Team', icon: 'Users' },
+    { href: '/app/security', label: 'Security', icon: 'ShieldCheck' },
     { href: '/docs/start', label: 'Docs', icon: 'BookOpen' },
 ]
 const path = computed(() => (page.url || '').split('?')[0])

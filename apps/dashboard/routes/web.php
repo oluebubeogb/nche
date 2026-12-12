@@ -36,6 +36,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/email/resend', [AuthController::class, 'resend'])->middleware('throttle:6,1')->name('verification.send');
     Route::get('/two-factor/setup', [AuthController::class, 'twoFactorSetup'])->name('two-factor.setup');
     Route::post('/two-factor/setup', [AuthController::class, 'twoFactorConfirm'])->middleware('throttle:8,1');
+    Route::get('/two-factor/recovery-codes', [AuthController::class, 'recoveryCodes'])->name('two-factor.recovery');
+    Route::post('/two-factor/recovery-codes', [AuthController::class, 'recoveryCodesSaved']);
 });
 
 Route::middleware(['auth', 'verified', 'twofactor'])->group(function () {
@@ -78,6 +80,8 @@ Route::middleware(['auth', 'verified', 'twofactor'])->group(function () {
     Route::get('/app/billing', [BillingController::class, 'index'])->name('billing');
     Route::post('/app/billing/checkout', [BillingController::class, 'checkout'])->name('billing.checkout');
     Route::get('/app/team', [TeamController::class, 'index'])->name('team');
+    Route::get('/app/security', [\App\Http\Controllers\SecurityController::class, 'show'])->name('security');
+    Route::post('/app/security/recovery-codes', [\App\Http\Controllers\SecurityController::class, 'regenerateRecoveryCodes'])->middleware('throttle:8,1')->name('security.recovery-codes');
     Route::post('/app/team', [TeamController::class, 'store'])->name('team.store');
 });
 
